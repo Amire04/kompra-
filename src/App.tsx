@@ -13,6 +13,7 @@ import Products from './pages/stubs/Products'
 import Cases from './pages/stubs/Cases'
 import About from './pages/stubs/About'
 import Contacts from './pages/stubs/Contacts'
+import OneCTrigger from './pages/OneCTrigger'
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const { user, loading } = useAuth()
@@ -52,6 +53,7 @@ function AppRoutes() {
           <Route path="/partner" element={
             <RequirePartner><PartnerDashboard /></RequirePartner>
           } />
+          <Route path="/1c-demo" element={<OneCTrigger />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

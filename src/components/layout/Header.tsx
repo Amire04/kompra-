@@ -7,6 +7,7 @@ const NAV = [
   { label: 'Услуги', to: '/uslugi' },
   { label: 'Продукты 1С', to: '/produkty' },
   { label: 'Проверка контрагентов', to: '/proverka', highlight: true },
+  { label: 'Демо 1С', to: '/1c-demo' },
   { label: 'Кейсы', to: '/kejsy' },
   { label: 'О компании', to: '/o-kompanii' },
   { label: 'Контакты', to: '/kontakty' },

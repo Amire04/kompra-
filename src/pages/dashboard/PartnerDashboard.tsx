@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
-import { Users, FileSearch, TrendingUp, DollarSign, Code2, Copy, Check } from 'lucide-react'
+import { Users, FileSearch, TrendingUp, DollarSign, Code2, Copy, Check, RefreshCw, BarChart2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import type { Transaction } from '../../lib/types'
@@ -82,7 +82,18 @@ export default function PartnerDashboard() {
     const totalRevenue = transactions.reduce((s, t) => s + Number(t.amount), 0)
     const totalCommission = transactions.reduce((s, t) => s + Number(t.commission_amount), 0)
     const uniqueClients = new Set(transactions.map(t => t.customer_id).filter(Boolean)).size
-    return { totalRevenue, totalCommission, uniqueClients }
+
+    // MRR: sum of the most recent month's transactions
+    const byMonth: Record<string, number> = {}
+    transactions.forEach(t => {
+      const key = getMonthKey(t.created_at)
+      byMonth[key] = (byMonth[key] ?? 0) + Number(t.commission_amount)
+    })
+    const months = Object.keys(byMonth).sort()
+    const mrr = months.length > 0 ? Math.round(byMonth[months[months.length - 1]]) : 0
+    const arr = mrr * 12
+
+    return { totalRevenue, totalCommission, uniqueClients, mrr, arr }
   }, [transactions])
 
   const chartData = useMemo(() => {
@@ -153,6 +164,32 @@ export default function PartnerDashboard() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
 
+        {/* Recurring revenue callout */}
+        <div className="bg-gradient-to-r from-red-700 to-red-800 rounded-2xl p-5 text-white">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <RefreshCw size={14} className="text-red-300" />
+                <span className="text-sm font-semibold text-red-200 uppercase tracking-wide">Повторяющаяся выручка · Лок-ин 12 месяцев</span>
+              </div>
+              <p className="text-3xl font-extrabold tracking-tight mb-0.5">
+                ₸{kpis.mrr.toLocaleString('ru-RU')} <span className="text-lg font-semibold text-red-300">MRR</span>
+              </p>
+              <p className="text-sm text-red-200">
+                ARR = <span className="font-bold text-white">₸{kpis.arr.toLocaleString('ru-RU')}</span> · клиенты платят каждый месяц без ре-продаж
+              </p>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="flex items-center gap-2 mb-1">
+                <BarChart2 size={14} className="text-red-300" />
+                <span className="text-xs text-red-300">Комиссия за всё время</span>
+              </div>
+              <p className="text-2xl font-extrabold">₸{kpis.totalCommission.toLocaleString('ru-RU')}</p>
+              <p className="text-xs text-red-300">30% с каждого платежа автоматически</p>
+            </div>
+          </div>
+        </div>
+
         {/* KPI cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <KpiCard
@@ -175,9 +212,9 @@ export default function PartnerDashboard() {
           />
           <KpiCard
             icon={DollarSign}
-            label="Ваша комиссия 30%"
-            value={`₸${kpis.totalCommission.toLocaleString('ru-RU')}`}
-            sub="суммарно за всё время"
+            label="MRR комиссия"
+            value={`₸${kpis.mrr.toLocaleString('ru-RU')}`}
+            sub={`ARR ₸${kpis.arr.toLocaleString('ru-RU')}`}
             highlight
           />
         </div>

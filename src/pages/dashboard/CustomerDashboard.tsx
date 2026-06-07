@@ -40,7 +40,7 @@ export default function CustomerDashboard() {
     })
   }, [user])
 
-  const hasSubscription = transactions.some(t => t.plan === 'subscription')
+  const hasSubscription = transactions.some(t => t.plan === 'start' || t.plan === 'business' || t.plan === 'corporate')
 
   return (
     <div className="bg-gray-50 min-h-screen pb-16">
@@ -202,7 +202,7 @@ export default function CustomerDashboard() {
                 <div key={t.id} className="px-5 py-3 flex items-center justify-between text-sm">
                   <div>
                     <p className="font-medium text-gray-900">
-                      {t.plan === 'subscription' ? 'Подписка' : 'Разовый отчёт'}
+                      {t.plan === 'trial' ? 'Тест 5 дней' : 'Подписка'}
                     </p>
                     <p className="text-xs text-gray-400">{new Date(t.created_at).toLocaleDateString('ru-RU')}</p>
                   </div>
