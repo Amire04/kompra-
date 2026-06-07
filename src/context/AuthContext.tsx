@@ -3,6 +3,11 @@ import type { User, Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import type { Profile } from '../lib/types'
 import { PARTNER_ID } from '../lib/types'
+import {
+  DEMO_MODE,
+  DEMO_CUSTOMER_USER, DEMO_PARTNER_USER,
+  DEMO_CUSTOMER_PROFILE, DEMO_PARTNER_PROFILE,
+} from '../lib/demo'
 
 interface AuthCtx {
   user: User | null
@@ -12,6 +17,7 @@ interface AuthCtx {
   signOut: () => Promise<void>
   quickLoginCustomer: () => Promise<void>
   quickLoginPartner: () => Promise<void>
+  demoSignIn: () => void
   refreshProfile: () => Promise<void>
 }
 
@@ -41,16 +47,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function refreshProfile() {
-    if (user) await fetchProfile(user.id)
+    if (user && !DEMO_MODE) await fetchProfile(user.id)
   }
 
   useEffect(() => {
+    // In demo mode there is no Supabase session to restore.
+    if (DEMO_MODE) {
+      setLoading(false)
+      return
+    }
+
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session)
       setUser(data.session?.user ?? null)
       if (data.session?.user) fetchProfile(data.session.user.id)
       setLoading(false)
-    })
+    }).catch(() => setLoading(false))
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, sess) => {
       setSession(sess)
@@ -62,43 +74,84 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe()
   }, [])
 
+  // Set the in-memory demo identity. Used directly in DEMO_MODE and as a
+  // graceful fallback in real mode when a real session cannot be created
+  // (the most common cause is "Confirm email" being enabled in Supabase,
+  // which blocks immediate sign-in after sign-up).
+  function applyDemoIdentity(role: 'customer' | 'partner') {
+    if (role === 'partner') {
+      setUser(DEMO_PARTNER_USER)
+      setProfile(DEMO_PARTNER_PROFILE)
+    } else {
+      setUser(DEMO_CUSTOMER_USER)
+      setProfile(DEMO_CUSTOMER_PROFILE)
+    }
+    setSession(null)
+  }
+
+  function demoSignIn() {
+    applyDemoIdentity('customer')
+  }
+
   async function signOut() {
-    await supabase.auth.signOut()
+    if (!DEMO_MODE) {
+      try { await supabase.auth.signOut() } catch { /* ignore */ }
+    }
+    setUser(null)
+    setSession(null)
     setProfile(null)
   }
 
   async function quickLoginCustomer() {
-    await ensureUser('demo.customer@kompra.demo', 'Demo1234!')
-    const { data } = await supabase.auth.getUser()
-    if (data.user) {
-      await supabase.from('profiles').upsert({
-        id: data.user.id,
-        role: 'customer',
-        company_name: 'ТОО «ДемоКлиент»',
-        partner_id: PARTNER_ID,
-      }, { onConflict: 'id' })
-      await fetchProfile(data.user.id)
+    if (DEMO_MODE) { applyDemoIdentity('customer'); return }
+    try {
+      await ensureUser('demo.customer@kompra.demo', 'Demo1234!')
+      const { data } = await supabase.auth.getUser()
+      if (data.user) {
+        await supabase.from('profiles').upsert({
+          id: data.user.id,
+          role: 'customer',
+          company_name: 'ТОО «ДемоКлиент»',
+          partner_id: PARTNER_ID,
+        }, { onConflict: 'id' })
+        await fetchProfile(data.user.id)
+      } else {
+        console.warn('[auth] no session after quick login (Confirm email enabled?) — using demo identity')
+        applyDemoIdentity('customer')
+      }
+    } catch (e) {
+      console.warn('[auth] quick login failed — using demo identity', e)
+      applyDemoIdentity('customer')
     }
   }
 
   async function quickLoginPartner() {
-    await ensureUser('demo.partner@kompra.demo', 'Demo1234!')
-    const { data } = await supabase.auth.getUser()
-    if (data.user) {
-      await supabase.from('profiles').upsert({
-        id: data.user.id,
-        role: 'partner',
-        company_name: 'Первый Бит',
-        partner_id: PARTNER_ID,
-      }, { onConflict: 'id' })
-      await fetchProfile(data.user.id)
+    if (DEMO_MODE) { applyDemoIdentity('partner'); return }
+    try {
+      await ensureUser('demo.partner@kompra.demo', 'Demo1234!')
+      const { data } = await supabase.auth.getUser()
+      if (data.user) {
+        await supabase.from('profiles').upsert({
+          id: data.user.id,
+          role: 'partner',
+          company_name: 'Первый Бит',
+          partner_id: PARTNER_ID,
+        }, { onConflict: 'id' })
+        await fetchProfile(data.user.id)
+      } else {
+        console.warn('[auth] no session after quick login (Confirm email enabled?) — using demo identity')
+        applyDemoIdentity('partner')
+      }
+    } catch (e) {
+      console.warn('[auth] quick login failed — using demo identity', e)
+      applyDemoIdentity('partner')
     }
   }
 
   return (
     <AuthContext.Provider value={{
       user, session, profile, loading,
-      signOut, quickLoginCustomer, quickLoginPartner, refreshProfile,
+      signOut, quickLoginCustomer, quickLoginPartner, demoSignIn, refreshProfile,
     }}>
       {children}
     </AuthContext.Provider>

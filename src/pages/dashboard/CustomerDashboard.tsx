@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FileSearch, Bell, CheckCircle, Clock, CreditCard, AlertTriangle, Shield } from 'lucide-react'
-import { supabase } from '../../lib/supabase'
+import { fetchCustomerChecks, fetchCustomerTransactions } from '../../lib/data'
 import { useAuth } from '../../context/AuthContext'
 import type { Check, Transaction } from '../../lib/types'
 
@@ -29,15 +29,14 @@ export default function CustomerDashboard() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    if (!user) return
+    if (!user) { setLoading(false); return }
     Promise.all([
-      supabase.from('checks').select('*, counterparties(name,k_score,risk_level)').eq('customer_id', user.id).order('created_at', { ascending: false }).limit(20),
-      supabase.from('transactions').select('*').eq('customer_id', user.id).order('created_at', { ascending: false }).limit(10),
-    ]).then(([{ data: c }, { data: t }]) => {
-      setChecks((c as Check[]) ?? [])
-      setTransactions((t as Transaction[]) ?? [])
-      setLoading(false)
-    })
+      fetchCustomerChecks(user.id),
+      fetchCustomerTransactions(user.id),
+    ]).then(([c, t]) => {
+      setChecks(c)
+      setTransactions(t)
+    }).finally(() => setLoading(false))
   }, [user])
 
   const hasSubscription = transactions.some(t => t.plan === 'start' || t.plan === 'business' || t.plan === 'corporate')

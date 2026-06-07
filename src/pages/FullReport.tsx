@@ -6,7 +6,7 @@ import {
   ChevronDown, Code2, GitBranch, FileText, User, Briefcase, Users,
   Newspaper, Globe, Award,
 } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { fetchCounterparty } from '../lib/data'
 import type { Counterparty, Flag } from '../lib/types'
 import { KOMPRA_SOURCES } from '../lib/types'
 import KompraCopilot from '../components/copilot/KompraCopilot'
@@ -145,13 +145,14 @@ export default function FullReport() {
   const [tab, setTab] = useState<Tab>('overview')
 
   useEffect(() => {
-    if (!bin) return
-    supabase.from('counterparties').select('*').eq('bin', bin).single()
-      .then(({ data, error }) => {
-        if (error || !data) { setError('Отчёт не найден'); return }
-        setCp(data as Counterparty)
-        setLoading(false)
+    if (!bin) { setLoading(false); return }
+    fetchCounterparty(bin)
+      .then(data => {
+        if (!data) { setError('Отчёт не найден') }
+        else setCp(data)
       })
+      .catch(() => setError('Не удалось загрузить отчёт'))
+      .finally(() => setLoading(false))
   }, [bin])
 
   if (loading) return (

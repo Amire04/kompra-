@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { X, CheckCircle, Loader2, Star, Zap, Lock } from 'lucide-react'
-import { supabase } from '../../lib/supabase'
+import { recordTransaction, recordCheck } from '../../lib/data'
 import type { Counterparty, PlanId } from '../../lib/types'
 import { PARTNER_ID } from '../../lib/types'
 import { useAuth } from '../../context/AuthContext'
@@ -66,14 +66,14 @@ export default function PricingModal({ counterparty, onClose, onPaid }: Props) {
     setPaying(true)
     const commission = Math.round(amount * 0.30)
     try {
-      await supabase.from('transactions').insert({
+      await recordTransaction({
         customer_id: user.id,
         partner_id: PARTNER_ID,
         plan: planId,
         amount,
         commission_amount: commission,
       })
-      await supabase.from('checks').insert({
+      await recordCheck({
         customer_id: user.id,
         partner_id: PARTNER_ID,
         counterparty_bin: counterparty.bin,

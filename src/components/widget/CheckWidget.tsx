@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Search, Loader2, Zap } from 'lucide-react'
-import { supabase } from '../../lib/supabase'
+import { fetchCounterparty, recordCheck } from '../../lib/data'
 import type { Counterparty } from '../../lib/types'
 import { DEMO_BINS, PARTNER_ID } from '../../lib/types'
 import TeaserResult from './TeaserResult'
@@ -11,9 +11,12 @@ import { useAuth } from '../../context/AuthContext'
 interface Props {
   onFullReport?: (bin: string) => void
   compact?: boolean
+  /** When provided, the widget prefills this BIN and runs the check on mount.
+   *  Used to funnel users coming from the 1С demo (/proverka?bin=...). */
+  initialBin?: string
 }
 
-export default function CheckWidget({ onFullReport, compact = false }: Props) {
+export default function CheckWidget({ onFullReport, compact = false, initialBin }: Props) {
   const [bin, setBin] = useState('')
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<Counterparty | null>(null)
@@ -21,6 +24,14 @@ export default function CheckWidget({ onFullReport, compact = false }: Props) {
   const [showPricing, setShowPricing] = useState(false)
   const [showAuth, setShowAuth] = useState(false)
   const { user } = useAuth()
+
+  useEffect(() => {
+    if (initialBin) {
+      setBin(initialBin)
+      handleSearch(initialBin)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialBin])
 
   async function handleSearch(targetBin?: string) {
     const query = (targetBin ?? bin).trim()
@@ -30,29 +41,25 @@ export default function CheckWidget({ onFullReport, compact = false }: Props) {
     setResult(null)
 
     try {
-      const { data, error: dbError } = await supabase
-        .from('counterparties')
-        .select('*')
-        .eq('bin', query)
-        .single()
+      const data = await fetchCounterparty(query)
 
-      if (dbError || !data) {
+      if (!data) {
         setError('Контрагент не найден в базе. Попробуйте один из демо-БИН ниже.')
         setLoading(false)
         return
       }
 
       // Record free check (anonymous ok)
-      await supabase.from('checks').insert({
+      await recordCheck({
         customer_id: user?.id ?? null,
         partner_id: PARTNER_ID,
         counterparty_bin: query,
         kind: 'free',
       })
 
-      setResult(data as Counterparty)
+      setResult(data)
     } catch {
-      setError('Ошибка соединения. Проверьте настройки Supabase.')
+      setError('Не удалось выполнить проверку. Попробуйте ещё раз.')
     } finally {
       setLoading(false)
     }

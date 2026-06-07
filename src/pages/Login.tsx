@@ -4,9 +4,10 @@ import { Mail, Lock, Loader2, User, Zap, LayoutDashboard } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { PARTNER_ID } from '../lib/types'
+import { DEMO_MODE } from '../lib/demo'
 
 export default function Login() {
-  const { user, profile, quickLoginCustomer, quickLoginPartner } = useAuth()
+  const { user, profile, quickLoginCustomer, quickLoginPartner, demoSignIn } = useAuth()
   const navigate = useNavigate()
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [email, setEmail] = useState('')
@@ -26,6 +27,13 @@ export default function Login() {
   async function handleSubmit() {
     setError('')
     setSuccess('')
+    // No real backend configured — sign in as the demo customer so the
+    // form never shows a confusing connection error during a pitch.
+    if (DEMO_MODE) {
+      demoSignIn()
+      setSuccess('Демо-режим — вход выполнен. Перенаправляем…')
+      return
+    }
     setLoading(true)
     try {
       if (mode === 'login') {

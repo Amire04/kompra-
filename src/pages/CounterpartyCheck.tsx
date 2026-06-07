@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, FileSearch, TrendingUp, Shield, ChevronRight, CheckCircle, HelpCircle } from 'lucide-react'
 import CheckWidget from '../components/widget/CheckWidget'
 
@@ -75,6 +75,8 @@ const FAQ = [
 
 export default function CounterpartyCheck() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const prefillBin = searchParams.get('bin') ?? undefined
 
   return (
     <div>
@@ -105,7 +107,7 @@ export default function CounterpartyCheck() {
               <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
               <p className="text-sm font-semibold text-gray-700">Бесплатная проверка — результат мгновенно</p>
             </div>
-            <CheckWidget onFullReport={bin => navigate(`/otchet/${bin}`)} />
+            <CheckWidget onFullReport={bin => navigate(`/otchet/${bin}`)} initialBin={prefillBin} />
           </div>
         </div>
       </section>

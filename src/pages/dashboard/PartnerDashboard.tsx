@@ -4,9 +4,9 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
 import { Users, FileSearch, TrendingUp, DollarSign, Code2, Copy, Check, RefreshCw, BarChart2 } from 'lucide-react'
-import { supabase } from '../../lib/supabase'
+import { fetchPartnerTransactions, fetchPartnerChecks } from '../../lib/data'
 import { useAuth } from '../../context/AuthContext'
-import type { Transaction } from '../../lib/types'
+import type { Transaction, Check as CheckRow } from '../../lib/types'
 
 const MONTH_NAMES: Record<string, string> = {
   '01': 'Янв', '02': 'Фев', '03': 'Мар',
@@ -35,8 +35,6 @@ const WIDGET_SNIPPET = `<!-- Kompra виджет проверки контраг
 </script>
 <div id="kompra-widget"></div>`
 
-const KPI_CHECKS_PER_MONTH = 1280
-
 interface KpiCardProps {
   icon: React.ElementType
   label: string
@@ -62,21 +60,33 @@ export default function PartnerDashboard() {
   const { profile } = useAuth()
   const navigate = useNavigate()
   const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [checks, setChecks] = useState<CheckRow[]>([])
   const [loading, setLoading] = useState(true)
   const [showSnippet, setShowSnippet] = useState(false)
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
-    if (!profile?.partner_id) return
-    supabase.from('transactions')
-      .select('*')
-      .eq('partner_id', profile.partner_id)
-      .order('created_at', { ascending: true })
-      .then(({ data }) => {
-        setTransactions((data as Transaction[]) ?? [])
-        setLoading(false)
-      })
+    if (!profile?.partner_id) { setLoading(false); return }
+    Promise.all([
+      fetchPartnerTransactions(profile.partner_id),
+      fetchPartnerChecks(profile.partner_id),
+    ]).then(([tx, chk]) => {
+      setTransactions(tx)
+      setChecks(chk)
+    }).finally(() => setLoading(false))
   }, [profile?.partner_id])
+
+  // "Проверок за месяц" derived from the real checks table (latest month present)
+  const checksThisMonth = useMemo(() => {
+    if (!checks.length) return 0
+    const byMonth: Record<string, number> = {}
+    checks.forEach(c => {
+      const key = getMonthKey(c.created_at)
+      byMonth[key] = (byMonth[key] ?? 0) + 1
+    })
+    const months = Object.keys(byMonth).sort()
+    return byMonth[months[months.length - 1]]
+  }, [checks])
 
   const kpis = useMemo(() => {
     const totalRevenue = transactions.reduce((s, t) => s + Number(t.amount), 0)
@@ -150,8 +160,13 @@ export default function PartnerDashboard() {
               <span className="text-gray-300 mx-1">×</span>
               <span className="text-sm text-gray-500 font-medium">Kompra Partner</span>
             </div>
-            <h1 className="text-2xl font-bold text-gray-900">Кабинет партнёра</h1>
-            <p className="text-gray-500 text-sm">Комиссия 30% · Реальное время</p>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold text-gray-900">Кабинет партнёра</h1>
+              <span className="text-xs bg-amber-100 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full font-medium">
+                Демо-данные
+              </span>
+            </div>
+            <p className="text-gray-500 text-sm">Комиссия 30% · история засеяна для демонстрации</p>
           </div>
           <button
             onClick={() => navigate('/proverka')}
@@ -195,13 +210,13 @@ export default function PartnerDashboard() {
           <KpiCard
             icon={Users}
             label="Приведено клиентов"
-            value={String(clientRows.length || 42)}
+            value={String(clientRows.length)}
             sub="уникальных компаний"
           />
           <KpiCard
             icon={FileSearch}
             label="Проверок за месяц"
-            value={KPI_CHECKS_PER_MONTH.toLocaleString('ru-RU')}
+            value={checksThisMonth.toLocaleString('ru-RU')}
             sub="в текущем месяце"
           />
           <KpiCard
@@ -287,6 +302,10 @@ export default function PartnerDashboard() {
               </tfoot>
             </table>
           </div>
+          <p className="px-5 py-3 text-xs text-gray-400 border-t border-gray-50">
+            Историчные платежи (Янв–Май 2026) — демонстрационные. Подписки, оформленные
+            в демо прямо сейчас, добавляются в эту таблицу и в MRR в реальном времени.
+          </p>
         </div>
 
         {/* Widget snippet */}

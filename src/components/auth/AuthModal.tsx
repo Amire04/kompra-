@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { X, Mail, Lock, Loader2, User } from 'lucide-react'
+import { X, Mail, Lock, Loader2, User, Zap } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { PARTNER_ID } from '../../lib/types'
+import { useAuth } from '../../context/AuthContext'
+import { DEMO_MODE } from '../../lib/demo'
 
 interface Props {
   onClose: () => void
@@ -9,6 +11,7 @@ interface Props {
 }
 
 export default function AuthModal({ onClose, onSuccess }: Props) {
+  const { quickLoginCustomer } = useAuth()
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -16,8 +19,23 @@ export default function AuthModal({ onClose, onSuccess }: Props) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
+  // One-click demo customer — works offline (demo mode) and as a graceful
+  // path in real mode (falls back to a demo identity if Supabase auth fails).
+  async function handleDemo() {
+    setError('')
+    setLoading(true)
+    try {
+      await quickLoginCustomer()
+      onSuccess()
+    } finally {
+      setLoading(false)
+    }
+  }
+
   async function handleSubmit() {
     setError('')
+    // Without a configured backend, just sign in as the demo customer.
+    if (DEMO_MODE) { await handleDemo(); return }
     setLoading(true)
     try {
       if (mode === 'login') {
@@ -55,6 +73,21 @@ export default function AuthModal({ onClose, onSuccess }: Props) {
           <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100">
             <X size={18} />
           </button>
+        </div>
+
+        {/* Quick demo entry — keeps the funnel moving without typing credentials */}
+        <button
+          onClick={handleDemo}
+          disabled={loading}
+          className="w-full mb-4 py-2.5 bg-gray-900 text-white text-sm font-semibold rounded-lg hover:bg-gray-800 transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+        >
+          {loading ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} className="text-yellow-400" />}
+          Войти как демо-клиент
+        </button>
+        <div className="flex items-center gap-3 mb-4">
+          <div className="flex-1 h-px bg-gray-200" />
+          <span className="text-xs text-gray-400">или по email</span>
+          <div className="flex-1 h-px bg-gray-200" />
         </div>
 
         <div className="space-y-3 mb-5">

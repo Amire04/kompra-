@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   AlertTriangle, CheckCircle, Shield, Loader2, ChevronDown,
   X, FileText, Building2, Calendar, Hash, User, Briefcase,
   Users, MapPin, ExternalLink, ArrowLeft
 } from 'lucide-react'
-import { DEMO_BINS } from '../lib/types'
+import { DEMO_COUNTERPARTIES, OKED_LABELS } from '../lib/demoData'
+import SupplierRegistry from '../components/onec/SupplierRegistry'
 
 interface DemoCompany {
   bin: string
@@ -20,46 +21,22 @@ interface DemoCompany {
   connections?: string
 }
 
-const COMPANIES: DemoCompany[] = [
-  {
-    bin: '050140001234', label: 'ТОО «Алтын Логистик»', risk: 'Низкий', score: 82,
-    head: 'Джаксыбеков К.Р.', oked: '49.41 — Грузовые перевозки', employees: 87,
-    address: 'г. Алматы, ул. Момышулы, 18, оф. 201',
-    flags: [],
-  },
-  {
-    bin: '110340005678', label: 'ТОО «Тенгри Агро»', risk: 'Низкий', score: 78,
-    head: 'Нурмаганбетов А.Е.', oked: '01.11 — Выращивание зерновых', employees: 214,
-    address: 'Акмолинская обл., г. Кокшетау, ул. Ауельбекова, 102',
-    flags: [],
-  },
-  {
-    bin: '870515300123', label: 'ИП Сериков А.Б.', risk: 'Средний', score: 63,
-    head: 'Сериков А.Б.', oked: '43.21 — Монтаж электрооборудования', employees: 0,
-    address: 'г. Шымкент, мкр. Нурсат, д. 45',
-    flags: ['Налоговая задолженность ₸420 000', 'ИП без наёмных сотрудников'],
-  },
-  {
-    bin: '071240009876', label: 'ТОО «СтройМонтаж KZ»', risk: 'Средний', score: 51,
-    head: 'Омаров С.Т.', oked: '41.20 — Строительство зданий', employees: 12,
-    address: 'г. Астана, ул. Кабанбай батыра, 53, БЦ «Тулпар»',
-    flags: ['Смена руководителя в 2023 г.', 'Не сдана налоговая отчётность (1 период)'],
-  },
-  {
-    bin: '230940004321', label: 'ТОО «Каспий Импорт»', risk: 'Высокий', score: 31,
-    head: 'Ким А.В.', oked: '46.90 — Торговля прочими товарами', employees: 3,
-    address: 'г. Актау, 3-й мкр, 18А',
-    flags: ['Массовый адрес регистрации', 'Учредитель в 7+ компаниях', 'Низкая налоговая нагрузка', 'Признаки фиктивной деятельности'],
-    connections: 'Орда Трейд (общий учредитель Ким А.В.)',
-  },
-  {
-    bin: '190640007654', label: 'ТОО «Орда Трейд»', risk: 'Высокий', score: 19,
-    head: 'Ким А.В.', oked: '46.90 — Торговля прочими товарами', employees: 1,
-    address: 'г. Актау, 3-й мкр, 18А',
-    flags: ['Совпадает юр. адрес с аффилированной компанией', 'Нулевая отчётность при обороте', 'В санкционном списке ФНО', 'Признаки транзитной схемы'],
-    connections: 'Каспий Импорт (общий учредитель Ким А.В.)',
-  },
-]
+// Derived from the single source of truth (demoData) so the 1С demo can
+// never contradict the teaser / full report (same scores, directors, flags).
+const COMPANIES: DemoCompany[] = DEMO_COUNTERPARTIES.map(cp => ({
+  bin: cp.bin,
+  label: cp.name,
+  risk: cp.risk_level,
+  score: cp.k_score,
+  head: cp.head ?? '—',
+  oked: OKED_LABELS[cp.oked ?? ''] ?? cp.oked ?? '—',
+  employees: cp.employees ?? 0,
+  address: cp.address ?? '—',
+  flags: cp.flags.map(f => f.text),
+  connections: cp.connections && cp.connections.length > 0
+    ? `${cp.connections[0].name} (${cp.connections[0].relation})`
+    : undefined,
+}))
 
 function riskColor(risk: string) {
   if (risk === 'Низкий') return { bg: 'bg-green-100', text: 'text-green-800', border: 'border-green-200', dot: 'bg-green-500' }
@@ -93,6 +70,8 @@ function KScoreMini({ score }: { score: number }) {
 type CheckState = 'idle' | 'loading' | 'done'
 
 export default function OneCTrigger() {
+  const navigate = useNavigate()
+  const [view, setView] = useState<'registry' | 'contract'>('registry')
   const [selected, setSelected] = useState<DemoCompany | null>(null)
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [checkState, setCheckState] = useState<CheckState>('idle')
@@ -177,6 +156,26 @@ export default function OneCTrigger() {
 
       {/* 1С-style window */}
       <div className="max-w-5xl mx-auto px-4 py-6">
+        {/* View toggle: registry (contextual trigger) vs single-contract form */}
+        <div className="flex gap-1 mb-5 bg-white border border-gray-200 rounded-xl p-1 shadow-sm w-full sm:w-fit">
+          <button
+            onClick={() => setView('registry')}
+            className={`flex-1 sm:flex-none px-4 py-2 text-sm font-medium rounded-lg transition-colors ${view === 'registry' ? 'bg-red-700 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50'}`}
+          >
+            Реестр контрагентов
+          </button>
+          <button
+            onClick={() => setView('contract')}
+            className={`flex-1 sm:flex-none px-4 py-2 text-sm font-medium rounded-lg transition-colors ${view === 'contract' ? 'bg-red-700 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50'}`}
+          >
+            Создание договора
+          </button>
+        </div>
+
+        {view === 'registry' && <SupplierRegistry />}
+
+        {view === 'contract' && (
+        <>
         <div className="bg-white rounded-xl shadow-xl border border-gray-300 overflow-hidden">
 
           {/* 1С Title bar */}
@@ -384,6 +383,21 @@ export default function OneCTrigger() {
                       <span className="text-sm font-semibold text-gray-700">Договор подписан и проведён · {docNum}</span>
                     </div>
                   )}
+
+                  {/* Funnel hook: 1С user converts to a recurring Kompra subscriber */}
+                  <div className="mt-3 pt-3 border-t border-black/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <p className="text-xs text-gray-600">
+                      Эта проверка — бесплатно. Подключите Kompra в 1С на постоянной основе:
+                      безлимит проверок и автомониторинг контрагентов.
+                    </p>
+                    <button
+                      onClick={() => navigate(`/proverka?bin=${selected.bin}`)}
+                      className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-red-700 text-white text-xs font-bold rounded-lg hover:bg-red-800 transition-colors"
+                    >
+                      Оформить подписку Kompra
+                      <ExternalLink size={11} />
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -498,7 +512,7 @@ export default function OneCTrigger() {
                   </div>
 
                   <Link
-                    to={`/otchet/${selected.bin}`}
+                    to={`/proverka?bin=${selected.bin}`}
                     className="flex items-center justify-center gap-1.5 w-full py-2 border border-red-200 text-red-700 text-xs font-semibold rounded-lg hover:bg-red-50 transition-colors"
                   >
                     Полный отчёт Kompra
@@ -542,6 +556,8 @@ export default function OneCTrigger() {
             </div>
           ))}
         </div>
+        </>
+        )}
       </div>
 
       {/* High-risk warning modal */}
