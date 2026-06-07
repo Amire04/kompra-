@@ -9,3 +9,7 @@ Thumbs.db
 # Env
 .env
 .env.local
+
+# Dependencies & build
+node_modules/
+dist/
